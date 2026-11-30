@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
-import { Check, Download, Maximize2, Plus, Shirt, Sparkles, Trash2, X } from 'lucide-react';
+import { Download, Maximize2, Plus, Shirt, Sparkles, Trash2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import mannequinManUrl from '../../img/maniqui_hombre.jpeg';
 import mannequinWomanUrl from '../../img/maniqui_mujer.jpeg';
@@ -12,46 +12,66 @@ import { garmentCategories, type Garment, type GarmentCategory } from '../types'
 
 type ModelChoice = { id: string; label: string; image?: Blob; url?: string; legacy?: 'photo' | 'face' | 'mannequin'; preset?: DefaultMannequin };
 
-function PhotoGarmentPicker({ label, garments, value, disabled, onChange }: {
-  label: string;
+export function PhotoGarmentPicker({ garments, selectedIds, disabled, onChange }: {
   garments: Garment[];
-  value: string;
+  selectedIds: string[];
   disabled: boolean;
-  onChange: (id: string) => void;
+  onChange: (ids: string[]) => void;
 }) {
   const [category, setCategory] = useState<GarmentCategory | ''>('');
-  const groupName = useId();
-  const selected = garments.find((garment) => garment.id === value);
-  const filtered = garments.filter((garment) => garment.category === category);
+  const selectId = useId();
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const selected = selectedIds.flatMap((id) => {
+    const garment = garments.find((item) => item.id === id);
+    return garment ? [garment] : [];
+  });
+  const filtered = garments.filter((garment) => garment.category === category && !selectedIds.includes(garment.id));
+  const atLimit = selectedIds.length >= 6;
 
   return (
     <div className="virtual-photo-picker">
-      <label className="virtual-select">{label}: categoría
-        <select value={category} disabled={disabled} onChange={(event) => {
+      <div className="virtual-garment-actions">
+        <label htmlFor={selectId}>Elegir categoría</label>
+        <button type="button" className="button-secondary" disabled={disabled || !selectedIds.length || atLimit} onClick={() => {
+          setCategory('');
+          selectRef.current?.focus();
+        }}><Plus size={16} /> Añadir otra prenda</button>
+      </div>
+      <div className="virtual-select">
+        <select id={selectId} ref={selectRef} value={category} disabled={disabled || atLimit} onChange={(event) => {
           setCategory(garmentCategories.find((item) => item === event.target.value) ?? '');
         }}>
           <option value="">Elige una categoría</option>
           {garmentCategories.map((item) => <option key={item} value={item}>{item.charAt(0).toUpperCase() + item.slice(1)}</option>)}
         </select>
-      </label>
-      {selected && <div className="virtual-picker-summary">
-        <span>Seleccionada: <strong>{selected.name}</strong> — {selected.color}</span>
-        <button type="button" className="button-secondary" disabled={disabled} onClick={() => onChange('')}>Quitar selección</button>
-      </div>}
+      </div>
+      {atLimit && <p className="picker-empty">Has seleccionado el máximo de 6 prendas. Quita una para elegir otra.</p>}
       {category && (filtered.length ? (
-        <fieldset className="choice-field">
-          <legend>{label}</legend>
+        <div>
+          <p className="virtual-picker-label">Elige una prenda</p>
           <div className="garment-picker">
             {filtered.map((garment) => (
-              <label key={garment.id} className={`garment-picker-item ${value === garment.id ? 'garment-picker-selected' : ''}`}>
-                <input type="radio" name={groupName} disabled={disabled} checked={value === garment.id} onChange={() => onChange(garment.id)} />
+              <button type="button" key={garment.id} className="garment-picker-item virtual-garment-option" disabled={disabled || atLimit} onClick={() => {
+                onChange([...selectedIds, garment.id]);
+                setCategory('');
+              }}>
                 {garment.imageUrl ? <img src={garment.imageUrl} alt="" /> : <span className="picker-placeholder"><Shirt size={17} /></span>}
-                <span><strong>{garment.name}</strong><small>{garment.color}</small></span><span className="picker-check"><Check size={14} /></span>
-              </label>
+                <span><strong>{garment.name}</strong><small>{garment.color}</small></span><Plus size={16} />
+              </button>
             ))}
           </div>
-        </fieldset>
-      ) : <p className="picker-empty">No hay prendas disponibles en esta categoría.</p>)}
+        </div>
+      ) : !atLimit && <p className="picker-empty">No hay prendas disponibles en esta categoría.</p>)}
+      <div className="virtual-selected-garments">
+        <h3>Prendas seleccionadas <span className="optional">({selectedIds.length}/6)</span></h3>
+        {selected.length ? <div className="virtual-selected-grid">
+          {selected.map((garment) => <div key={garment.id} className="virtual-selected-item">
+            <button type="button" className="virtual-remove-garment" disabled={disabled} aria-label={`Quitar ${garment.name}`} onClick={() => onChange(selectedIds.filter((id) => id !== garment.id))}><X size={18} /></button>
+            {garment.imageUrl && <img src={garment.imageUrl} alt={`Fotografía de ${garment.name}`} />}
+            <strong>{garment.name}</strong><small>{garment.color}</small>
+          </div>)}
+        </div> : <p className="picker-empty">Todavía no has seleccionado ninguna prenda.</p>}
+      </div>
     </div>
   );
 }
@@ -101,9 +121,7 @@ export function VirtualTryOnPage() {
   const [models, setModels] = useState<Array<{ id: string; image: Blob }>>([]);
   const [hiddenMannequins, setHiddenMannequins] = useState<DefaultMannequin[]>([]);
   const [result, setResult] = useState<Blob | null>(null);
-  const [garmentId, setGarmentId] = useState('');
-  const [additionalGarments, setAdditionalGarments] = useState<{ key: number; id: string }[]>([]);
-  const nextGarmentKey = useRef(0);
+  const [garmentIds, setGarmentIds] = useState<string[]>([]);
   const [modelId, setModelId] = useState('');
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -113,8 +131,6 @@ export function VirtualTryOnPage() {
   const [error, setError] = useState('');
   const [showUsage, setShowUsage] = useState(false);
   const resultUrl = useBlobUrl(result);
-  const selected = garments.find((garment) => garment.id === garmentId);
-  const photoGarmentIds = [garmentId, ...additionalGarments.map((item) => item.id)].filter(Boolean);
   const modelChoices: ModelChoice[] = [
     ...(!hiddenMannequins.includes('mannequin-man') ? [{ id: 'mannequin-man', label: 'Maniquí hombre', url: mannequinManUrl, preset: 'mannequin-man' as const }] : []),
     ...(!hiddenMannequins.includes('mannequin-woman') ? [{ id: 'mannequin-woman', label: 'Maniquí mujer', url: mannequinWomanUrl, preset: 'mannequin-woman' as const }] : []),
@@ -133,8 +149,7 @@ export function VirtualTryOnPage() {
     setHiddenMannequins([]);
     setResult(null);
     setModelId('');
-    setGarmentId('');
-    setAdditionalGarments([]);
+    setGarmentIds([]);
     setConsent(false);
     setError('');
     if (!user) {
@@ -241,19 +256,19 @@ export function VirtualTryOnPage() {
   }
 
   function generate() {
-    const [firstGarmentId] = photoGarmentIds;
+    const [firstGarmentId] = garmentIds;
     const model = modelChoices.find((item) => item.id === modelId);
-    if (!user || !model || !garmentId || !firstGarmentId || additionalGarments.some((item) => !item.id) || !consent || busyRef.current) return;
+    if (!user || !model || !firstGarmentId || !consent || busyRef.current) return;
     void run('Generando simulación…', async () => {
       setConsent(false);
-      if (model.legacy === 'photo' && photoGarmentIds.length === 1) {
+      if (model.legacy === 'photo' && garmentIds.length === 1) {
         await generateVirtualImage(user.uid, firstGarmentId);
       } else if (model.legacy) {
-        await generateCustomVirtualImage(user.uid, model.legacy === 'photo' ? 'body' : model.legacy, photoGarmentIds);
+        await generateCustomVirtualImage(user.uid, model.legacy === 'photo' ? 'body' : model.legacy, garmentIds);
       } else if (model.url) {
-        await generateCustomVirtualImage(user.uid, 'mannequin', photoGarmentIds, model.url);
+        await generateCustomVirtualImage(user.uid, 'mannequin', garmentIds, model.url);
       } else {
-        await generateWithVirtualModel(user.uid, model.id, photoGarmentIds);
+        await generateWithVirtualModel(user.uid, model.id, garmentIds);
       }
       setResult(null);
       let generated: Blob | null;
@@ -301,20 +316,9 @@ export function VirtualTryOnPage() {
               </div>
             </section>
             <section className="virtual-card">
-              <h2>2. Tu prenda</h2>
+              <h2>2. Tus prendas</h2>
               {garments.length ? (
-                <>
-                  <PhotoGarmentPicker label="Selecciona una prenda" garments={garments.filter((garment) => !additionalGarments.some((item) => item.id === garment.id))} value={garmentId} disabled={Boolean(busy)} onChange={(id) => { setGarmentId(id); setConsent(false); }} />
-                  {selected?.imageUrl && <img className="virtual-preview" src={selected.imageUrl} alt={`Fotografía de ${selected.name}`} />}
-                  {additionalGarments.map(({ id, key }) => {
-                    const selectedIds = photoGarmentIds.filter((selectedId) => selectedId !== id);
-                    return <div className="virtual-extra-garment" key={key}>
-                      <PhotoGarmentPicker label="Otra prenda" garments={garments.filter((garment) => !selectedIds.includes(garment.id))} value={id} disabled={Boolean(busy)} onChange={(nextId) => { setAdditionalGarments((items) => items.map((item) => item.key === key ? { ...item, id: nextId } : item)); setConsent(false); }} />
-                      <button type="button" className="button-secondary" disabled={Boolean(busy)} aria-label="Quitar prenda" onClick={() => { setAdditionalGarments((items) => items.filter((item) => item.key !== key)); setConsent(false); }}><X size={16} /></button>
-                    </div>;
-                  })}
-                  {garmentId && photoGarmentIds.length < 6 && additionalGarments.every((item) => Boolean(item.id)) && <button type="button" className="button-secondary virtual-add-garment" disabled={Boolean(busy)} onClick={() => { const key = nextGarmentKey.current++; setAdditionalGarments((items) => [...items, { key, id: '' }]); setConsent(false); }}><Plus size={16} /> Añadir otra prenda</button>}
-                </>
+                <PhotoGarmentPicker garments={garments} selectedIds={garmentIds} disabled={Boolean(busy)} onChange={(ids) => { setGarmentIds(ids); setConsent(false); }} />
               ) : <p>Añade una prenda con fotografía en <Link to="/armario">Mi armario</Link>.</p>}
             </section>
           </div>
@@ -323,7 +327,7 @@ export function VirtualTryOnPage() {
             <p>Para generar esta simulación, MiArmario enviará la imagen del modelo y las prendas seleccionadas a Google Vertex AI. El modelo utilizado procesa las imágenes mediante un endpoint global, por lo que no se garantiza que el procesamiento se realice en España o dentro de la Unión Europea. La imagen generada es orientativa y no garantiza la talla ni el ajuste real.</p>
             <p>Cada intento puede generar costes. Una nueva simulación sustituirá el resultado guardado anterior.</p>
             <label className="virtual-checkbox"><input type="checkbox" checked={consent} disabled={Boolean(busy)} onChange={(event) => setConsent(event.target.checked)} /> Acepto el envío de la imagen del modelo y las prendas seleccionadas a Google Vertex AI para esta simulación.</label>
-            <button className="button-primary" disabled={Boolean(busy) || !modelId || !garmentId || !photoGarmentIds.length || additionalGarments.some((item) => !item.id) || !consent} onClick={generate}>
+            <button className="button-primary" disabled={Boolean(busy) || !modelId || !garmentIds.length || !consent} onClick={generate}>
               {busy === 'Generando simulación…' ? <span className="button-spinner" /> : <Sparkles size={17} />}
               {busy || 'Probar cómo me queda'}
             </button>

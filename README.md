@@ -93,8 +93,10 @@ guardadas, incluidas las fotografías que ya existían. Puedes añadir o elimina
 imágenes propias de cara, torso, cuerpo entero o maniquí, y ocultar o restaurar
 los maniquíes incluidos. Selecciona una imagen
 y entre una y seis prendas con fotografía para solicitar una simulación
-orientativa. Antes de cada solicitud hay que aceptar expresamente el envío de
-la imagen elegida y las prendas a Google Vertex AI.
+orientativa. En **Tus prendas**, usa el mismo filtro de categoría para añadir
+prendas; todas aparecen juntas y pueden quitarse con la «X». Antes de cada
+solicitud hay que aceptar expresamente el envío de la imagen elegida y las
+prendas a Google Vertex AI.
 El modelo `gemini-nano-banana-2.1` usa el endpoint global: no se garantiza que
 el procesamiento tenga lugar en España ni en la UE. Cada intento puede generar
 costes y el resultado no garantiza la talla ni el ajuste real.
