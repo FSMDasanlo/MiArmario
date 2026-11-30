@@ -28,6 +28,13 @@ test('las reglas permiten el precio válido y rechazan datos o usuarios incorrec
     await assert.rejects(setDoc(doc(db, 'users', user.uid, 'garments', 'no-price'), withoutPrice), { code: 'permission-denied' });
     await assert.rejects(setDoc(doc(db, 'users', user.uid, 'garments', 'wrong-image'), payload), { code: 'permission-denied' });
     await assert.rejects(getDoc(doc(db, 'users', 'other-user', 'garments', 'garment-1')), { code: 'permission-denied' });
+    const settings = doc(db, 'users', user.uid, 'settings', 'virtualTryOn');
+    await setDoc(settings, { hiddenMannequins: ['mannequin-man'] });
+    assert.deepEqual((await getDoc(settings)).data().hiddenMannequins, ['mannequin-man']);
+    await assert.rejects(setDoc(settings, { hiddenMannequins: ['unknown'] }), { code: 'permission-denied' });
+    await assert.rejects(setDoc(settings, { hiddenMannequins: [], extra: true }), { code: 'permission-denied' });
+    await assert.rejects(getDoc(doc(db, 'users', 'other-user', 'settings', 'virtualTryOn')), { code: 'permission-denied' });
+    await assert.rejects(setDoc(doc(db, 'users', 'other-user', 'settings', 'virtualTryOn'), { hiddenMannequins: [] }), { code: 'permission-denied' });
     const usage = doc(db, 'virtualTryOnDailyUsage', `2026-11-24_${user.uid}`);
     await assert.rejects(getDoc(usage), { code: 'permission-denied' });
     await assert.rejects(setDoc(usage, { day: '2026-11-24', uid: user.uid, count: 1 }), { code: 'permission-denied' });

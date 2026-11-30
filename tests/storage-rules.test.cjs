@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { initializeApp, deleteApp } = require('firebase/app');
 const { getAuth, connectAuthEmulator, signInAnonymously } = require('firebase/auth');
-const { getStorage, connectStorageEmulator, ref, getBytes, uploadBytes, deleteObject } = require('firebase/storage');
+const { getStorage, connectStorageEmulator, ref, getBytes, listAll, uploadBytes, deleteObject } = require('firebase/storage');
 const { createRequire } = require('node:module');
 const functionsRequire = createRequire(require('node:path').join(__dirname, '..', 'functions', 'package.json'));
 const adminApp = functionsRequire('firebase-admin/app');
@@ -35,6 +35,15 @@ test('fotos y resultados privados solo permiten leer y borrar al propietario', a
       await assert.rejects(uploadBytes(ref(users[0].storage, filePath), new Uint8Array([1])), { code: 'storage/unauthorized' });
       await deleteObject(ref(users[0].storage, filePath));
     }
+    const modelsPath = `users/${users[0].user.uid}/virtualTryOn/models`;
+    const modelPath = `${modelsPath}/c0d0e274-e283-43b4-9e97-fc3d1caa04fb`;
+    await getAdminStorage(admin).bucket().file(modelPath).save(Buffer.from('test'), { resumable: false });
+    assert.equal((await listAll(ref(users[0].storage, modelsPath))).items.length, 1);
+    await assert.rejects(listAll(ref(users[1].storage, modelsPath)), { code: 'storage/unauthorized' });
+    await assert.rejects(getBytes(ref(unauthenticated, modelPath)), { code: 'storage/unauthorized' });
+    await assert.rejects(deleteObject(ref(users[1].storage, modelPath)), { code: 'storage/unauthorized' });
+    await assert.rejects(uploadBytes(ref(users[0].storage, modelPath), new Uint8Array([1])), { code: 'storage/unauthorized' });
+    await deleteObject(ref(users[0].storage, modelPath));
     await assert.rejects(uploadBytes(ref(users[0].storage, `users/${users[0].user.uid}/virtualTryOn/other`), new Uint8Array([1])), { code: 'storage/unauthorized' });
   } finally {
     await Promise.all(apps.map(deleteApp));

@@ -1,11 +1,12 @@
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { deleteObject, getBlob, getStorage, ref } from 'firebase/storage';
+import { deleteObject, getBlob, getStorage, listAll, ref } from 'firebase/storage';
 import { auth, firebaseApp } from '../firebase/client';
 
 const maxPhotoBytes = 5 * 1024 * 1024;
 const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
 export type VirtualReference = 'photo' | 'face' | 'mannequin' | 'result';
 export type CustomTryOnMode = 'body' | 'face' | 'mannequin' | 'mannequin-face' | 'generated';
+export type DefaultMannequin = 'mannequin-man' | 'mannequin-woman';
 
 function requireSession(userId: string) {
   if (!firebaseApp || !auth?.currentUser || auth.currentUser.uid !== userId) {
@@ -51,6 +52,51 @@ export async function saveVirtualReference(userId: string, kind: Exclude<Virtual
     getFunctions(app), 'saveVirtualTryOnPhoto', { timeout: 120000 },
   );
   await call({ ...image, ...(kind === 'photo' ? {} : { kind }) });
+}
+
+export async function listVirtualModels(userId: string): Promise<Array<{ id: string; image: Blob }>> {
+  const storage = getStorage(requireSession(userId));
+  const items = await listAll(ref(storage, `users/${userId}/virtualTryOn/models`));
+  return Promise.all(items.items.map(async (item) => ({ id: item.name, image: await getBlob(item, 8 * 1024 * 1024) })));
+}
+
+export async function readHiddenMannequins(userId: string): Promise<DefaultMannequin[]> {
+  const { doc, getDoc, getFirestore } = await import('firebase/firestore/lite');
+  const snapshot = await getDoc(doc(getFirestore(requireSession(userId)), 'users', userId, 'settings', 'virtualTryOn'));
+  if (!snapshot.exists()) return [];
+  const value: unknown = snapshot.data().hiddenMannequins;
+  if (!Array.isArray(value) || value.some((item) => item !== 'mannequin-man' && item !== 'mannequin-woman')) {
+    throw new Error('No se pudo leer la configuración de los maniquíes.');
+  }
+  return value;
+}
+
+export async function saveHiddenMannequins(userId: string, hiddenMannequins: DefaultMannequin[]): Promise<void> {
+  const { doc, getFirestore, setDoc } = await import('firebase/firestore/lite');
+  await setDoc(doc(getFirestore(requireSession(userId)), 'users', userId, 'settings', 'virtualTryOn'), { hiddenMannequins });
+}
+
+export async function saveVirtualModel(userId: string, photo: File): Promise<{ id: string; image: Blob }> {
+  const app = requireSession(userId);
+  const image = await encodePhoto(photo);
+  const id = crypto.randomUUID();
+  const call = httpsCallable<{ data: string; mimeType: string; modelId: string }, { saved: boolean }>(
+    getFunctions(app), 'saveVirtualTryOnPhoto', { timeout: 120000 },
+  );
+  await call({ ...image, modelId: id });
+  return { id, image: photo };
+}
+
+export async function deleteVirtualModel(userId: string, id: string): Promise<void> {
+  await deleteObject(ref(getStorage(requireSession(userId)), `users/${userId}/virtualTryOn/models/${id}`));
+}
+
+export async function generateWithVirtualModel(userId: string, modelId: string, garmentIds: string[]): Promise<void> {
+  const app = requireSession(userId);
+  const call = httpsCallable<{ mode: 'reference'; modelId: string; garmentIds: string[]; consent: true }, { generated: boolean }>(
+    getFunctions(app), 'generateVirtualTryOn', { timeout: 135000 },
+  );
+  await call({ mode: 'reference', modelId, garmentIds, consent: true });
 }
 
 export async function deleteVirtualImage(userId: string, name: VirtualReference): Promise<void> {

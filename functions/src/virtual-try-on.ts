@@ -24,7 +24,8 @@ const imageSchema = z.object({
 
 const uploadSchema = imageSchema.extend({
   kind: z.enum(['photo', 'face', 'mannequin']).optional(),
-}).strict();
+  modelId: z.uuid().optional(),
+}).strict().refine((value) => !value.kind || !value.modelId);
 
 const generateSchema = z.object({
   garmentId: z.string().regex(/^[A-Za-z0-9_-]{1,150}$/),
@@ -38,6 +39,14 @@ const customGenerateSchema = z.object({
   mannequinImage: imageSchema.optional(),
   consent: z.literal(true),
 }).strict().refine((value) => !value.mannequinImage || value.mode === 'mannequin');
+
+const modelGenerateSchema = z.object({
+  mode: z.literal('reference'),
+  modelId: z.uuid(),
+  garmentIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,150}$/)).min(1).max(maxGarments)
+    .refine((ids) => new Set(ids).size === ids.length),
+  consent: z.literal(true),
+}).strict();
 
 const usageSchema = z.object({
   from: z.iso.date(),
@@ -130,7 +139,7 @@ export const saveVirtualTryOnPhoto = onCall(options, async (request) => {
   }
   const { bytes } = decodeImage(input.data);
   try {
-    const imageName = input.data.kind ?? 'photo';
+    const imageName = input.data.modelId ? `models/${input.data.modelId}` : input.data.kind ?? 'photo';
     await getStorage().bucket().file(`users/${uid}/virtualTryOn/${imageName}`).save(bytes, {
       resumable: false,
       metadata: { contentType: input.data.mimeType, cacheControl: 'private, no-store' },
@@ -145,20 +154,27 @@ export const saveVirtualTryOnPhoto = onCall(options, async (request) => {
 export const generateVirtualTryOn = onCall(options, async (request) => {
   const uid = requireUser(request.auth?.uid);
   const legacyInput = generateSchema.safeParse(request.data);
-  let mode: 'photo' | z.infer<typeof customGenerateSchema>['mode'];
+  let mode: 'photo' | 'reference' | z.infer<typeof customGenerateSchema>['mode'];
   let garmentIds: string[];
+  let modelId: string | undefined;
   let mannequinImage: { bytes: Buffer; mimeType: string } | undefined;
   if (legacyInput.success) {
     mode = 'photo';
     garmentIds = [legacyInput.data.garmentId];
   } else {
+    const modelInput = modelGenerateSchema.safeParse(request.data);
     const customInput = customGenerateSchema.safeParse(request.data);
-    if (!customInput.success) {
+    if (modelInput.success) {
+      mode = 'reference';
+      garmentIds = modelInput.data.garmentIds;
+      modelId = modelInput.data.modelId;
+    } else if (customInput.success) {
+      mode = customInput.data.mode;
+      garmentIds = customInput.data.garmentIds;
+      if (customInput.data.mannequinImage) mannequinImage = decodeImage(customInput.data.mannequinImage);
+    } else {
       throw new HttpsError('invalid-argument', 'Selecciona al menos una prenda y acepta el envío de las fotografías.');
     }
-    mode = customInput.data.mode;
-    garmentIds = customInput.data.garmentIds;
-    if (customInput.data.mannequinImage) mannequinImage = decodeImage(customInput.data.mannequinImage);
   }
 
   const firestore = getFirestore();
@@ -181,7 +197,8 @@ export const generateVirtualTryOn = onCall(options, async (request) => {
   });
 
   try {
-    const referenceNames = mode === 'photo' || mode === 'body' ? ['photo']
+    const referenceNames = mode === 'reference' ? [`models/${modelId}`]
+      : mode === 'photo' || mode === 'body' ? ['photo']
       : mode === 'face' ? ['face']
         : mode === 'mannequin' ? ['mannequin']
           : mode === 'mannequin-face' ? ['face', 'mannequin'] : [];
@@ -205,6 +222,7 @@ export const generateVirtualTryOn = onCall(options, async (request) => {
     const legacyPrompt = 'Genera una única fotografía realista. La primera imagen muestra a la persona y la segunda muestra la prenda. Viste a la persona de la primera imagen con la prenda de la segunda. Conserva su rostro, cabello, postura, proporciones, fondo e iluminación. Reproduce fielmente el color, estampado, diseño y detalles visibles de la prenda. No cambies otras prendas ni añadas accesorios.';
     const facialIdentity = 'La identidad de la persona de la primera imagen es prioritaria: reproduce su rostro reconocible y conserva exactamente sus facciones y proporciones faciales visibles, incluidos la forma del rostro, ojos, cejas, nariz, labios, mandíbula, tono y textura de piel, edad aparente, cabello y rasgos distintivos. No cambies su identidad ni la reemplaces por una cara parecida o genérica. No embellezcas, rejuvenezcas, estilices ni alteres sus facciones, asimetrías, marcas naturales o expresión. Mantén el rostro visible y suficientemente claro para reconocer a la persona, con iluminación natural; adapta únicamente lo necesario para integrarlo en la escena sin modificar sus rasgos. No inventes detalles faciales que la referencia no permita distinguir.';
     const customPrompts = {
+      reference: `Genera una única fotografía fotorrealista usando la primera imagen como referencia del modelo y las siguientes como prendas. Si la referencia muestra una persona, conserva su identidad y rasgos visibles: ${facialIdentity} Si muestra un maniquí, conserva sus características sin convertirlo en una persona. Si solo se ve la cara o el torso, completa naturalmente lo que falte. Viste al modelo con todas las prendas como un conjunto coherente.`,
       body: 'Genera una única fotografía realista. La primera imagen muestra a la persona y las siguientes imágenes muestran las prendas numeradas. Viste a la persona de la primera imagen con todas las prendas, formando un conjunto coherente. Conserva su rostro, cabello, postura, proporciones, fondo e iluminación. Reproduce fielmente el color, estampado, diseño y detalles visibles de cada prenda.',
       face: `Genera una única fotografía fotorrealista de cuerpo entero. La primera imagen es la referencia de identidad facial. ${facialIdentity} No hay referencia corporal: crea un cuerpo humano, postura y entorno naturales compatibles con el rostro visible. Las imágenes siguientes son prendas de referencia; viste a esa misma persona con todas ellas como un conjunto coherente.`,
       mannequin: 'Genera una única fotografía fotorrealista del mismo maniquí de la primera imagen, vestido con las prendas de referencia que aparecen después. Conserva estrictamente las proporciones, postura, orientación, encuadre y características del maniquí. No lo conviertas en una persona ni alteres su cuerpo.',

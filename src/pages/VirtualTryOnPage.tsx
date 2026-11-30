@@ -7,10 +7,10 @@ import { useAuth } from '../auth/AuthProvider';
 import { Notice, PageHeading } from '../components/AppShell';
 import { VirtualTryOnUsage } from '../components/VirtualTryOnUsage';
 import { listGarments } from '../services/garments';
-import { deleteVirtualImage, generateCustomVirtualImage, generateVirtualImage, readVirtualImage, saveVirtualPhoto, saveVirtualReference, type CustomTryOnMode, type VirtualReference } from '../services/virtualTryOn';
+import { deleteVirtualImage, deleteVirtualModel, generateCustomVirtualImage, generateVirtualImage, generateWithVirtualModel, listVirtualModels, readHiddenMannequins, readVirtualImage, saveHiddenMannequins, saveVirtualModel, type DefaultMannequin, type VirtualReference } from '../services/virtualTryOn';
 import { garmentCategories, type Garment, type GarmentCategory } from '../types';
 
-type ModelChoice = Exclude<CustomTryOnMode, 'body' | 'mannequin'> | 'mannequin-man' | 'mannequin-woman';
+type ModelChoice = { id: string; label: string; image?: Blob; url?: string; legacy?: 'photo' | 'face' | 'mannequin'; preset?: DefaultMannequin };
 
 function PhotoGarmentPicker({ label, garments, value, disabled, onChange }: {
   label: string;
@@ -70,6 +70,24 @@ function useBlobUrl(blob: Blob | null): string {
   return url;
 }
 
+function ModelItem({ model, selected, disabled, onSelect, onDelete }: {
+  model: ModelChoice;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+  onDelete?: () => void;
+}) {
+  const blobUrl = useBlobUrl(model.image ?? null);
+  return <div className={`virtual-model-item ${selected ? 'virtual-model-selected' : ''}`}>
+    <label>
+      <input type="radio" name="virtual-model" checked={selected} disabled={disabled} onChange={onSelect} />
+      <img src={model.url ?? blobUrl} alt="" />
+      <span>{model.label}</span>
+    </label>
+    {onDelete && <button type="button" className="button-secondary" disabled={disabled} aria-label={`Eliminar ${model.label}`} onClick={onDelete}><Trash2 size={16} /> Eliminar</button>}
+  </div>;
+}
+
 function message(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
@@ -80,13 +98,13 @@ export function VirtualTryOnPage() {
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [face, setFace] = useState<Blob | null>(null);
   const [mannequin, setMannequin] = useState<Blob | null>(null);
+  const [models, setModels] = useState<Array<{ id: string; image: Blob }>>([]);
+  const [hiddenMannequins, setHiddenMannequins] = useState<DefaultMannequin[]>([]);
   const [result, setResult] = useState<Blob | null>(null);
   const [garmentId, setGarmentId] = useState('');
   const [additionalGarments, setAdditionalGarments] = useState<{ key: number; id: string }[]>([]);
   const nextGarmentKey = useRef(0);
-  const [garmentIds, setGarmentIds] = useState<string[]>([]);
-  const [section, setSection] = useState<'photo' | 'custom'>('photo');
-  const [customMode, setCustomMode] = useState<ModelChoice>('face');
+  const [modelId, setModelId] = useState('');
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
@@ -94,18 +112,31 @@ export function VirtualTryOnPage() {
   const resultDialogRef = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState('');
   const [showUsage, setShowUsage] = useState(false);
-  const photoUrl = useBlobUrl(photo);
-  const faceUrl = useBlobUrl(face);
-  const mannequinUrl = useBlobUrl(mannequin);
   const resultUrl = useBlobUrl(result);
   const selected = garments.find((garment) => garment.id === garmentId);
   const photoGarmentIds = [garmentId, ...additionalGarments.map((item) => item.id)].filter(Boolean);
-  const needsFace = customMode === 'face' || customMode === 'mannequin-face';
-  const needsMannequin = customMode === 'mannequin-face';
-  const defaultMannequinUrl = customMode === 'mannequin-man' ? mannequinManUrl
-    : customMode === 'mannequin-woman' ? mannequinWomanUrl : undefined;
+  const modelChoices: ModelChoice[] = [
+    ...(!hiddenMannequins.includes('mannequin-man') ? [{ id: 'mannequin-man', label: 'Maniquí hombre', url: mannequinManUrl, preset: 'mannequin-man' as const }] : []),
+    ...(!hiddenMannequins.includes('mannequin-woman') ? [{ id: 'mannequin-woman', label: 'Maniquí mujer', url: mannequinWomanUrl, preset: 'mannequin-woman' as const }] : []),
+    ...(photo ? [{ id: 'photo', label: 'Fotografía de cuerpo entero', image: photo, legacy: 'photo' as const }] : []),
+    ...(face ? [{ id: 'face', label: 'Fotografía de cara', image: face, legacy: 'face' as const }] : []),
+    ...(mannequin ? [{ id: 'mannequin', label: 'Tu maniquí', image: mannequin, legacy: 'mannequin' as const }] : []),
+    ...models.map((model, index) => ({ ...model, label: `Modelo ${index + 1}` })),
+  ];
 
   useEffect(() => {
+    setGarments([]);
+    setPhoto(null);
+    setFace(null);
+    setMannequin(null);
+    setModels([]);
+    setHiddenMannequins([]);
+    setResult(null);
+    setModelId('');
+    setGarmentId('');
+    setAdditionalGarments([]);
+    setConsent(false);
+    setError('');
     if (!user) {
       setLoading(false);
       return;
@@ -118,14 +149,18 @@ export function VirtualTryOnPage() {
       readVirtualImage(user.uid, 'face'),
       readVirtualImage(user.uid, 'mannequin'),
       readVirtualImage(user.uid, 'result'),
+      listVirtualModels(user.uid),
+      readHiddenMannequins(user.uid),
     ])
-      .then(([items, personalPhoto, facePhoto, mannequinPhoto, previousResult]) => {
+      .then(([items, personalPhoto, facePhoto, mannequinPhoto, previousResult, savedModels, hidden]) => {
         if (!active) return;
         setGarments(items.filter((item) => item.imagePath && item.imageUrl));
         setPhoto(personalPhoto);
         setFace(facePhoto);
         setMannequin(mannequinPhoto);
         setResult(previousResult);
+        setModels(savedModels);
+        setHiddenMannequins(hidden);
       })
       .catch(() => { if (active) setError('No se pudo cargar el vestuario virtual. Comprueba tu conexión e inténtalo de nuevo.'); })
       .finally(() => { if (active) setLoading(false); });
@@ -147,25 +182,14 @@ export function VirtualTryOnPage() {
     }
   }
 
-  function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
+  function chooseModel(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || !user) return;
     void run('Guardando fotografía…', async () => {
-      await saveVirtualPhoto(user.uid, file);
-      setPhoto(file);
-      setConsent(false);
-    });
-  }
-
-  function chooseReference(kind: 'face' | 'mannequin', event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || !user) return;
-    void run('Guardando fotografía…', async () => {
-      await saveVirtualReference(user.uid, kind, file);
-      if (kind === 'face') setFace(file);
-      else setMannequin(file);
+      const model = await saveVirtualModel(user.uid, file);
+      setModels((items) => [...items, model]);
+      setModelId(model.id);
       setConsent(false);
     });
   }
@@ -180,6 +204,7 @@ export function VirtualTryOnPage() {
     if (!user || !window.confirm(`¿Eliminar ${labels[name]}?`)) return;
     void run('Eliminando…', async () => {
       await deleteVirtualImage(user.uid, name);
+      if (modelId === name) setModelId('');
       if (name === 'photo') {
         setPhoto(null);
         setConsent(false);
@@ -195,15 +220,40 @@ export function VirtualTryOnPage() {
     });
   }
 
+  function removeModel(id: string) {
+    if (!user || !window.confirm('¿Eliminar esta imagen del modelo?')) return;
+    void run('Eliminando…', async () => {
+      await deleteVirtualModel(user.uid, id);
+      setModels((items) => items.filter((item) => item.id !== id));
+      if (modelId === id) setModelId('');
+      setConsent(false);
+    });
+  }
+
+  function changeMannequins(hidden: DefaultMannequin[]) {
+    if (!user) return;
+    void run('Actualizando modelos…', async () => {
+      await saveHiddenMannequins(user.uid, hidden);
+      setHiddenMannequins(hidden);
+      if (hidden.some((id) => id === modelId)) setModelId('');
+      setConsent(false);
+    });
+  }
+
   function generate() {
     const [firstGarmentId] = photoGarmentIds;
-    if (!user || !photo || !garmentId || !firstGarmentId || additionalGarments.some((item) => !item.id) || !consent || busyRef.current) return;
+    const model = modelChoices.find((item) => item.id === modelId);
+    if (!user || !model || !garmentId || !firstGarmentId || additionalGarments.some((item) => !item.id) || !consent || busyRef.current) return;
     void run('Generando simulación…', async () => {
       setConsent(false);
-      if (photoGarmentIds.length === 1) {
+      if (model.legacy === 'photo' && photoGarmentIds.length === 1) {
         await generateVirtualImage(user.uid, firstGarmentId);
+      } else if (model.legacy) {
+        await generateCustomVirtualImage(user.uid, model.legacy === 'photo' ? 'body' : model.legacy, photoGarmentIds);
+      } else if (model.url) {
+        await generateCustomVirtualImage(user.uid, 'mannequin', photoGarmentIds, model.url);
       } else {
-        await generateCustomVirtualImage(user.uid, 'body', photoGarmentIds);
+        await generateWithVirtualModel(user.uid, model.id, photoGarmentIds);
       }
       setResult(null);
       let generated: Blob | null;
@@ -212,19 +262,6 @@ export function VirtualTryOnPage() {
       } catch {
         throw new Error('La simulación se guardó, pero no se pudo recuperar. Recarga la página antes de volver a intentarlo.');
       }
-      if (!generated) throw new Error('La simulación se guardó, pero no se pudo recuperar. Recarga la página antes de volver a intentarlo.');
-      setResult(generated);
-    });
-  }
-
-  function generateCustom() {
-    if (!user || !garmentIds.length || (needsFace && !face) || (needsMannequin && !mannequin) || !consent || busyRef.current) return;
-    void run('Generando simulación…', async () => {
-      setConsent(false);
-      const mode = customMode === 'mannequin-man' || customMode === 'mannequin-woman' ? 'mannequin' : customMode;
-      await generateCustomVirtualImage(user.uid, mode, garmentIds, defaultMannequinUrl);
-      setResult(null);
-      const generated = await readVirtualImage(user.uid, 'result');
       if (!generated) throw new Error('La simulación se guardó, pero no se pudo recuperar. Recarga la página antes de volver a intentarlo.');
       setResult(generated);
     });
@@ -246,23 +283,21 @@ export function VirtualTryOnPage() {
               {showUsage && <VirtualTryOnUsage userId={user.uid} />}
             </>
           )}
-          <div className="virtual-tabs" aria-label="Modalidad de vestuario virtual">
-            <button type="button" aria-pressed={section === 'photo'} className={section === 'photo' ? 'virtual-tab virtual-tab-active' : 'virtual-tab'} onClick={() => { setSection('photo'); setConsent(false); }}>Mi fotografía</button>
-            <button type="button" aria-pressed={section === 'custom'} className={section === 'custom' ? 'virtual-tab virtual-tab-active' : 'virtual-tab'} onClick={() => { setSection('custom'); setConsent(false); }}>Probador personalizado</button>
-          </div>
-          {section === 'photo' ? (
-            <>
           <div className="virtual-grid">
             <section className="virtual-card">
-              <h2>1. Tu fotografía</h2>
-              <p>Elige una foto de cuerpo entero en JPG, PNG o WebP, de hasta 5 MB.</p>
-              {photoUrl && <img className="virtual-preview" src={photoUrl} alt="Tu fotografía personal" />}
+              <h2>1. Elige un modelo</h2>
+              <p>Selecciona una imagen o añade una foto de cara, torso, cuerpo entero o maniquí. JPG, PNG o WebP, hasta 5 MB. Tus imágenes se guardan de forma privada.</p>
+              <div className="virtual-models" role="radiogroup" aria-label="Imagen del modelo">
+                {modelChoices.map((model) => <ModelItem key={model.id} model={model} selected={model.id === modelId} disabled={Boolean(busy)}
+                  onSelect={() => { setModelId(model.id); setConsent(false); }}
+                  onDelete={model.legacy ? () => removeImage(model.legacy!) : model.preset ? () => changeMannequins([...hiddenMannequins, model.preset!]) : () => removeModel(model.id)} />)}
+              </div>
               <div className="virtual-actions">
                 <label className={`button-secondary virtual-upload ${busy ? 'virtual-disabled' : ''}`}>
-                  {photo ? 'Sustituir fotografía' : 'Elegir fotografía'}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(busy)} onChange={choosePhoto} />
+                  <Plus size={16} /> Añadir imagen
+                  <input type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(busy)} onChange={chooseModel} />
                 </label>
-                {photo && <button className="button-secondary" disabled={Boolean(busy)} onClick={() => removeImage('photo')}><Trash2 size={16} /> Eliminar</button>}
+                {hiddenMannequins.length > 0 && <button type="button" className="button-secondary" disabled={Boolean(busy)} onClick={() => changeMannequins([])}>Restaurar maniquíes incluidos</button>}
               </div>
             </section>
             <section className="virtual-card">
@@ -285,89 +320,14 @@ export function VirtualTryOnPage() {
           </div>
           <section className="virtual-card virtual-consent">
             <h2>3. Tu simulación</h2>
-            <p>Para generar esta simulación, MiArmario enviará tu fotografía personal y las prendas seleccionadas a Google Vertex AI. El modelo utilizado procesa las imágenes mediante un endpoint global, por lo que no se garantiza que el procesamiento se realice en España o dentro de la Unión Europea. La imagen generada es orientativa y no garantiza la talla ni el ajuste real.</p>
+            <p>Para generar esta simulación, MiArmario enviará la imagen del modelo y las prendas seleccionadas a Google Vertex AI. El modelo utilizado procesa las imágenes mediante un endpoint global, por lo que no se garantiza que el procesamiento se realice en España o dentro de la Unión Europea. La imagen generada es orientativa y no garantiza la talla ni el ajuste real.</p>
             <p>Cada intento puede generar costes. Una nueva simulación sustituirá el resultado guardado anterior.</p>
-            <label className="virtual-checkbox"><input type="checkbox" checked={consent} disabled={Boolean(busy)} onChange={(event) => setConsent(event.target.checked)} /> Acepto el envío de mi fotografía y las prendas seleccionadas a Google Vertex AI para esta simulación.</label>
-            <button className="button-primary" disabled={Boolean(busy) || !photo || !garmentId || !photoGarmentIds.length || additionalGarments.some((item) => !item.id) || !consent} onClick={generate}>
+            <label className="virtual-checkbox"><input type="checkbox" checked={consent} disabled={Boolean(busy)} onChange={(event) => setConsent(event.target.checked)} /> Acepto el envío de la imagen del modelo y las prendas seleccionadas a Google Vertex AI para esta simulación.</label>
+            <button className="button-primary" disabled={Boolean(busy) || !modelId || !garmentId || !photoGarmentIds.length || additionalGarments.some((item) => !item.id) || !consent} onClick={generate}>
               {busy === 'Generando simulación…' ? <span className="button-spinner" /> : <Sparkles size={17} />}
               {busy || 'Probar cómo me queda'}
             </button>
           </section>
-            </>
-          ) : (
-            <>
-              <section className="virtual-card">
-                <h2>Elige tu modelo</h2>
-                <p>Selecciona las fotografías de referencia que quieras combinar con las prendas de tu armario.</p>
-                <label className="virtual-select">Tipo de modelo
-                  <select value={customMode} disabled={Boolean(busy)} onChange={(event) => {
-                    const nextMode = event.target.value;
-                    if (nextMode === 'face' || nextMode === 'mannequin-man' || nextMode === 'mannequin-woman' || nextMode === 'mannequin-face' || nextMode === 'generated') setCustomMode(nextMode);
-                    setConsent(false);
-                  }}>
-                    <option value="face">Mi cara</option>
-                    <option value="mannequin-man">Maniquí hombre</option>
-                    <option value="mannequin-woman">Maniquí mujer</option>
-                    <option value="mannequin-face">Maniquí + mi cara</option>
-                    <option value="generated">Modelo generado (sin foto)</option>
-                  </select>
-                </label>
-              </section>
-              {defaultMannequinUrl && (
-                <section className="virtual-card">
-                  <h2>{customMode === 'mannequin-man' ? 'Maniquí hombre' : 'Maniquí mujer'}</h2>
-                  <img className="virtual-preview" src={defaultMannequinUrl} alt={customMode === 'mannequin-man' ? 'Maniquí hombre seleccionado' : 'Maniquí mujer seleccionado'} />
-                </section>
-              )}
-              {(needsFace || needsMannequin) && (
-                <div className="virtual-grid">
-                  {needsFace && <section className="virtual-card">
-                    <h2>Fotografía de tu cara</h2>
-                    <p>JPG, PNG o WebP, hasta 5 MB. Usa una foto nítida, con buena luz y el rostro visible, sin filtros. Se guarda de forma privada en Firebase Storage y puedes eliminarla cuando quieras.</p>
-                    {faceUrl && <img className="virtual-preview" src={faceUrl} alt="Referencia de tu cara" />}
-                    <div className="virtual-actions">
-                      <label className={`button-secondary virtual-upload ${busy ? 'virtual-disabled' : ''}`}>{face ? 'Sustituir fotografía' : 'Elegir fotografía'}
-                        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(busy)} onChange={(event) => chooseReference('face', event)} />
-                      </label>
-                      {face && <button className="button-secondary" disabled={Boolean(busy)} onClick={() => removeImage('face')}><Trash2 size={16} /> Eliminar</button>}
-                    </div>
-                  </section>}
-                  {needsMannequin && <section className="virtual-card">
-                    <h2>Fotografía del maniquí</h2>
-                    <p>JPG, PNG o WebP, hasta 5 MB. Se guarda de forma privada en Firebase Storage y puedes eliminarla cuando quieras.</p>
-                    <p>Procura que se vean claramente las proporciones y postura del maniquí.</p>
-                    {mannequinUrl && <img className="virtual-preview" src={mannequinUrl} alt="Referencia del maniquí" />}
-                    <div className="virtual-actions">
-                      <label className={`button-secondary virtual-upload ${busy ? 'virtual-disabled' : ''}`}>{mannequin ? 'Sustituir fotografía' : 'Elegir fotografía'}
-                        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(busy)} onChange={(event) => chooseReference('mannequin', event)} />
-                      </label>
-                      {mannequin && <button className="button-secondary" disabled={Boolean(busy)} onClick={() => removeImage('mannequin')}><Trash2 size={16} /> Eliminar</button>}
-                    </div>
-                  </section>}
-                </div>
-              )}
-              <section className="virtual-card">
-                <h2>Prendas del conjunto <span className="optional">({garmentIds.length} seleccionadas, máximo 6)</span></h2>
-                {garments.length ? <div className="garment-picker virtual-garment-picker">{garments.map((garment) => (
-                  <label key={garment.id} className={`garment-picker-item ${garmentIds.includes(garment.id) ? 'garment-picker-selected' : ''}`}>
-                    <input type="checkbox" disabled={Boolean(busy) || (!garmentIds.includes(garment.id) && garmentIds.length >= 6)} checked={garmentIds.includes(garment.id)} onChange={() => { setGarmentIds((items) => items.includes(garment.id) ? items.filter((id) => id !== garment.id) : [...items, garment.id]); setConsent(false); }} />
-                    {garment.imageUrl ? <img src={garment.imageUrl} alt="" /> : <span className="picker-placeholder"><Shirt size={17} /></span>}
-                    <span><strong>{garment.name}</strong><small>{garment.color}</small></span><span className="picker-check"><Check size={14} /></span>
-                  </label>
-                ))}</div> : <p>Añade prendas con fotografía en <Link to="/armario">Mi armario</Link>.</p>}
-              </section>
-              <section className="virtual-card virtual-consent">
-                <h2>Generar composición</h2>
-                <p>Las fotografías de referencia necesarias y las prendas seleccionadas se enviarán a Google Vertex AI en una única petición. El endpoint de generación es global; no se garantiza que el procesamiento se realice en España o dentro de la Unión Europea. El resultado es orientativo y no garantiza la talla ni el ajuste real.</p>
-                <p>Cada composición puede generar costes y sustituirá el resultado guardado anterior.</p>
-                <label className="virtual-checkbox"><input type="checkbox" checked={consent} disabled={Boolean(busy)} onChange={(event) => setConsent(event.target.checked)} /> Acepto el envío de las fotografías de referencia seleccionadas y las prendas a Google Vertex AI para esta composición.</label>
-                <button className="button-primary" disabled={Boolean(busy) || !garmentIds.length || (needsFace && !face) || (needsMannequin && !mannequin) || !consent} onClick={generateCustom}>
-                  {busy === 'Generando simulación…' ? <span className="button-spinner" /> : <Sparkles size={17} />}
-                  {busy || 'Generar composición'}
-                </button>
-              </section>
-            </>
-          )}
           {resultUrl && (
             <section className="virtual-card virtual-result" aria-live="polite">
               <h2>Simulación orientativa generada por IA</h2>

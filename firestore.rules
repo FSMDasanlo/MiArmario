@@ -55,6 +55,17 @@ service cloud.firestore {
       allow delete: if signedInAs(userId);
     }
 
+    match /users/{userId}/settings/virtualTryOn {
+      allow read: if signedInAs(userId);
+      allow create, update: if signedInAs(userId)
+        && request.resource.data.keys().hasOnly(['hiddenMannequins'])
+        && request.resource.data.keys().hasAll(['hiddenMannequins'])
+        && request.resource.data.hiddenMannequins is list
+        && request.resource.data.hiddenMannequins.size() <= 2
+        && request.resource.data.hiddenMannequins.hasOnly(['mannequin-man', 'mannequin-woman']);
+      allow delete: if signedInAs(userId);
+    }
+
     match /users/{userId}/private/{document=**} {
       allow read, write: if false;
     }

@@ -88,22 +88,25 @@ región y el despliegue de la función.
 
 ## Vestuario Virtual
 
-La sección permite guardar una fotografía personal de cuerpo entero, elegir una
-prenda con foto y solicitar una simulación orientativa. Antes de cada solicitud
-hay que aceptar expresamente el envío de ambas fotografías a Google Vertex AI.
-En **Mi fotografía**, selecciona una categoría para ver sus prendas con
-miniaturas; también puedes añadir hasta cinco prendas adicionales.
+La sección reúne en una galería los maniquíes incluidos y las imágenes de modelo
+guardadas, incluidas las fotografías que ya existían. Puedes añadir o eliminar
+imágenes propias de cara, torso, cuerpo entero o maniquí, y ocultar o restaurar
+los maniquíes incluidos. Selecciona una imagen
+y entre una y seis prendas con fotografía para solicitar una simulación
+orientativa. Antes de cada solicitud hay que aceptar expresamente el envío de
+la imagen elegida y las prendas a Google Vertex AI.
 El modelo `gemini-nano-banana-2.1` usa el endpoint global: no se garantiza que
 el procesamiento tenga lugar en España ni en la UE. Cada intento puede generar
 costes y el resultado no garantiza la talla ni el ajuste real.
 
-La foto y el último resultado se guardan en rutas privadas de Storage por UID.
-Se sustituyen al guardar una nueva foto o generar correctamente un nuevo
-resultado, y pueden eliminarse desde la sección. Las funciones los escriben
+Las imágenes propias y el último resultado se guardan en rutas privadas de
+Storage por UID y pueden eliminarse desde la sección. La visibilidad de los
+maniquíes incluidos se guarda en Firestore por usuario. El resultado se sustituye
+al generar correctamente una nueva simulación. Las funciones los escriben
 mediante el SDK administrativo sin crear enlaces de descarga; el navegador usa
 lecturas autenticadas. No se guardan imágenes en Firestore. Las reglas locales
-de Storage deben desplegarse para habilitar estas lecturas y eliminaciones;
-Firestore no necesita nuevas reglas. Las prendas siguen usando sus mecanismos
+de Storage y Firestore deben desplegarse para habilitar la galería.
+Las prendas siguen usando sus mecanismos
 existentes.
 
 El control de pruebas solo está disponible para la cuenta administradora con

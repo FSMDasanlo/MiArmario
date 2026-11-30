@@ -104,6 +104,25 @@ test('valida y guarda fotografías privadas sin token de descarga', async () => 
   assert.equal(saves[1].filePath, 'users/alice/virtualTryOn/face');
 });
 
+test('guarda y usa una imagen de modelo independiente con las prendas elegidas', async () => {
+  const { functions, saves, files, calls } = setup();
+  const modelId = 'c0d0e274-e283-43b4-9e97-fc3d1caa04fb';
+  const auth = { uid: 'alice', token: {} };
+  await functions.saveVirtualTryOnPhoto.handler({ auth, data: { mimeType: 'image/jpeg', data: jpeg.toString('base64'), modelId } });
+  const filePath = `users/alice/virtualTryOn/models/${modelId}`;
+  assert.equal(saves[0].filePath, filePath);
+  files.set(filePath, { bytes: jpeg, mimeType: 'image/jpeg' });
+  await functions.generateVirtualTryOn.handler({ auth, data: { mode: 'reference', modelId, garmentIds: ['item-1', 'item-2'], consent: true } });
+  const parts = calls[0].input.contents[0].parts;
+  assert.match(parts[0].text, /cara o el torso/);
+  assert.deepEqual(parts.filter((part) => part.inlineData).map((part) => Buffer.from(part.inlineData.data, 'base64')), [jpeg, png, jpeg]);
+  for (const invalidId of ['../photo', 'c0d0e274-e283-43b4-9e97-fc3d1caa04fc']) {
+    await assert.rejects(functions.generateVirtualTryOn.handler({ auth, data: { mode: 'reference', modelId: invalidId, garmentIds: ['item-1'], consent: true } }));
+  }
+  await assert.rejects(functions.saveVirtualTryOnPhoto.handler({ auth, data: { mimeType: 'image/jpeg', data: jpeg.toString('base64'), modelId, kind: 'face' } }), { code: 'invalid-argument' });
+  assert.equal(calls.length, 1);
+});
+
 test('mantiene una única petición simulada para el flujo clásico', async () => {
   const { functions, calls, saves, setOutput, files } = setup();
   const request = { auth: { uid: 'alice', token: {} }, data: { garmentId: 'item-1', consent: true } };
