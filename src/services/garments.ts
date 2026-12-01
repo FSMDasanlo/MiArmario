@@ -75,6 +75,24 @@ export async function saveGarment(
   }
 }
 
+export async function saveGarmentsBulk(
+  userId: string,
+  input: GarmentInput,
+  photos: File[],
+  onProgress: (completed: number, total: number) => void,
+): Promise<Array<{ photo: File; message: string }>> {
+  const failures: Array<{ photo: File; message: string }> = [];
+  for (const [index, photo] of photos.entries()) {
+    try {
+      await saveGarment(userId, input, undefined, photo);
+    } catch (error) {
+      failures.push({ photo, message: error instanceof Error ? error.message : 'No se pudo guardar la prenda.' });
+    }
+    onProgress(index + 1, photos.length);
+  }
+  return failures;
+}
+
 export async function removeGarment(userId: string, garment: Garment): Promise<void> {
   const { sdk, db } = await loadFirestore();
   await sdk.deleteDoc(sdk.doc(db, 'users', userId, 'garments', garment.id));

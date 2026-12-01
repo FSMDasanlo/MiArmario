@@ -3,6 +3,7 @@ import { Search, SlidersHorizontal, Shirt, Pencil, Trash2, ImageOff, Sparkles, C
 import { Link } from 'react-router-dom';
 import { EmptyState, MobileAddButton, Notice, PrimaryButton } from '../components/AppShell';
 import { GarmentForm } from '../components/GarmentForm';
+import { BulkGarmentForm } from '../components/BulkGarmentForm';
 import { useAuth } from '../auth/AuthProvider';
 import { firebaseConfigured } from '../firebase/client';
 import { listGarments, removeGarment, saveGarment } from '../services/garments';
@@ -39,7 +40,7 @@ function GarmentCard({ garment, onEdit, onRemove, carousel }: {
       <span className="garment-category">{categoryLabels[garment.category]}</span>
       <div className="garment-actions"><button onClick={() => onEdit(garment)} aria-label={`Editar ${garment.name}`}><Pencil size={15} /></button><button onClick={() => onRemove(garment)} aria-label={`Eliminar ${garment.name}`}><Trash2 size={15} /></button></div>
     </div>
-    <div className="garment-info"><div><h3>{garment.name}</h3><p>{garment.brand || garment.color}</p>{garment.price !== undefined && <p>{garment.price.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}</p>}</div><span className="color-swatch" title={garment.color}><i style={{ backgroundColor: colorSwatch(garment.color) }} />{garment.color}</span></div>
+    <div className="garment-info"><div><h3>{garment.name}</h3><p>{garment.brand || garment.color}</p>{garment.price !== undefined && <p>{garment.price.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}</p>}</div>{garment.color && <span className="color-swatch" title={garment.color}><i style={{ backgroundColor: colorSwatch(garment.color) }} />{garment.color}</span>}</div>
     <div className="garment-tags">{garment.style.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}{garment.season.slice(0, 1).map((tag) => <span key={tag} className="season-tag"><Sparkles size={11} />{tag}</span>)}</div>
   </article>;
 }
@@ -54,6 +55,8 @@ export function WardrobePage() {
   const [carouselDirection, setCarouselDirection] = useState<'next' | 'previous' | null>(null);
   const [editing, setEditing] = useState<Garment>();
   const [formOpen, setFormOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(Boolean(user));
   const searchInput = useRef<HTMLInputElement>(null);
@@ -154,9 +157,13 @@ export function WardrobePage() {
             <button type="button" aria-pressed={view === 'carousel'} onClick={() => setView('carousel')}>Carrusel</button>
           </div>
         </div>
-        <PrimaryButton onClick={() => startEdit()} disabled={!user}>Añadir prenda</PrimaryButton>
+        <div className="wardrobe-heading-actions">
+          <button type="button" className="button-secondary" onClick={() => { setBulkMessage(''); setBulkOpen(true); }} disabled={!user}>Volcado masivo</button>
+          <PrimaryButton onClick={() => startEdit()} disabled={!user}>Añadir prenda</PrimaryButton>
+        </div>
       </div>
       {error && <Notice>{error}</Notice>}
+      {bulkMessage && <p className="import-message" role="status">{bulkMessage}</p>}
       <div className="wardrobe-toolbar">
         <label className="search-box"><Search size={18} /><input ref={searchInput} value={search} onChange={(event) => { setSearch(event.target.value); setCarouselIndex(0); setCarouselDirection(null); }} placeholder="Busca por nombre, color o estilo…" aria-label="Buscar prendas" aria-keyshortcuts="Control+K Meta+K" /><kbd>Ctrl K</kbd></label>
         <label className="filter-select"><SlidersHorizontal size={16} /><select value={category} onChange={(event) => { setCategory(event.target.value as GarmentCategory | 'todas'); setCarouselIndex(0); setCarouselDirection(null); }} aria-label="Filtrar por categoría"><option value="todas">Todas las categorías</option>{garmentCategories.map((item) => <option key={item} value={item}>{categoryLabels[item]}</option>)}</select></label>
@@ -186,8 +193,12 @@ export function WardrobePage() {
         />
       )}
       {!firebaseConfigured && <div className="inline-hint">Conecta Firebase para guardar prendas y fotografías en tu cuenta. <Link to="/acceso">Ver cómo configurarlo</Link></div>}
-      {user && !formOpen && <MobileAddButton onClick={() => startEdit()} />}
+      {user && !formOpen && !bulkOpen && <MobileAddButton onClick={() => startEdit()} />}
       {formOpen && <GarmentForm garment={editing} onClose={() => { setFormOpen(false); setEditing(undefined); }} onSave={save} />}
+      {bulkOpen && user && <BulkGarmentForm userId={user.uid} categoryLabels={categoryLabels} onClose={() => setBulkOpen(false)} onSaved={async (count) => {
+        await refresh();
+        if (count) setBulkMessage(`Se han añadido ${count} ${count === 1 ? 'prenda' : 'prendas'} al armario.`);
+      }} />}
     </div>
   );
 }

@@ -136,6 +136,7 @@ h1, h2, h3, p { margin-top: 0; }
 
 /* Wardrobe */
 .wardrobe-heading-title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.wardrobe-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .wardrobe-view-toggle { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--white); }
 .wardrobe-view-toggle button { padding: 6px 10px; border: 0; border-radius: 5px; background: transparent; color: #606774; font-size: 13px; font-weight: 600; }
 .wardrobe-view-toggle button[aria-pressed="true"] { background: var(--navy); color: white; }
@@ -396,6 +397,7 @@ h1, h2, h3, p { margin-top: 0; }
   .overview-foot { font-size: 12px; }
   .wardrobe-toolbar { flex-wrap: wrap; gap: 8px; padding: 9px; }
   .wardrobe-heading { flex-wrap: wrap; }
+  .wardrobe-heading-actions .button-primary { min-height: 40px; gap: 6px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
   .search-box { flex-basis: 100%; }
   .search-box kbd { display: none; }
   .filter-select { flex: 1; padding: 8px 0 0; border-top: 1px solid var(--line); border-left: 0; }

@@ -12,9 +12,9 @@ desactivarlos: este cambio no migra ni vincula esas cuentas.
 
 ## Prendas y reglas de Firestore
 
-Cada prenda nueva requiere un precio en euros (puede ser cero). Las prendas
-guardadas antes de introducir el precio siguen visibles; al editarlas se debe
-indicar su precio. Para que el guardado funcione, publica el contenido completo
+El formulario individual de una prenda nueva requiere color y precio en euros
+(puede ser cero). Las prendas sin estos datos pueden editarse sin indicarlos.
+Para que el guardado funcione, publica el contenido completo
 de `firestore.rules` en **Firestore Database > Reglas** antes de publicar la
 versión actual de la aplicación.
 
@@ -22,6 +22,19 @@ En **Mi armario**, elige **Viñetas** o **Carrusel** junto al título. El
 carrusel muestra una prenda cada vez con la fotografía completa; usa las
 flechas sobre la imagen o desliza el dedo hacia los lados para recorrer las
 prendas. La búsqueda y el filtro de categoría se aplican a ambas vistas.
+
+### Volcado masivo
+
+En **Mi armario**, pulsa **Volcado masivo**, indica un nombre y una categoría
+comunes y selecciona una carpeta o varias imágenes. Cada imagen JPG, PNG o
+WebP de hasta 5 MB crea una prenda independiente. Los archivos que no son
+imágenes se ignoran; las imágenes no admitidas deben retirarse de la selección.
+Se asignan marca **Vintage**, temporada **todo el año** y estilo **casual**;
+el color y el precio quedan sin indicar. No se envían fotos a Groq.
+Si falla alguna subida, se muestran los archivos afectados y se pueden
+reintentar sin volver a subir los que ya se guardaron. Para permitir prendas
+sin precio, despliega las reglas de Firestore actualizadas antes de publicar
+la aplicación: `firebase deploy --only firestore:rules --project miarmario-15bf6`.
 
 ### Añadir mediante código o fotografía
 

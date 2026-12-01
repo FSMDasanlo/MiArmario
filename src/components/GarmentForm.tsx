@@ -152,12 +152,12 @@ export function GarmentForm({ garment, onClose, onSave }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    if (!name.trim() || !color.trim()) {
+    if (!name.trim() || (!color.trim() && (!garment || garment.color))) {
       setError('Escribe un nombre y un color para la prenda.');
       return;
     }
     const parsedPrice = Number(price.replace(',', '.'));
-    if (!/^\d+(?:[.,]\d{1,2})?$/.test(price) || !Number.isFinite(parsedPrice)) {
+    if ((price || !garment || garment.price !== undefined) && (!/^\d+(?:[.,]\d{1,2})?$/.test(price) || !Number.isFinite(parsedPrice))) {
       setError('Indica un precio válido en euros con hasta dos decimales.');
       return;
     }
@@ -176,7 +176,7 @@ export function GarmentForm({ garment, onClose, onSave }: {
         category,
         color: color.trim(),
         brand: brand.trim(),
-        price: parsedPrice,
+        ...(price ? { price: parsedPrice } : {}),
         description: description.trim(),
         season: selectedSeasons,
         style: selectedStyles,
@@ -224,9 +224,9 @@ export function GarmentForm({ garment, onClose, onSave }: {
           <div className="form-grid">
             <label className="field">Nombre de la prenda<input className={suggestedFields.includes('name') ? 'field-suggested' : ''} required maxLength={80} value={name} onChange={(event) => { values.current.name = event.target.value; setName(event.target.value); clearSuggestion('name'); }} placeholder="Ej. Camiseta de lino" /></label>
             <label className="field">Categoría<select className={suggestedFields.includes('category') ? 'field-suggested' : ''} value={category} onChange={(event) => { categoryEdited.current = true; values.current.category = event.target.value as GarmentCategory; setCategory(event.target.value as GarmentCategory); clearSuggestion('category'); }}>{categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-            <label className="field">Color<input className={suggestedFields.includes('color') ? 'field-suggested' : ''} required maxLength={40} value={color} onChange={(event) => { values.current.color = event.target.value; setColor(event.target.value); clearSuggestion('color'); }} placeholder="Ej. Azul marino" /></label>
+            <label className="field">Color{garment && !garment.color && <span className="optional">(opcional)</span>}<input className={suggestedFields.includes('color') ? 'field-suggested' : ''} required={!garment || Boolean(garment.color)} maxLength={40} value={color} onChange={(event) => { values.current.color = event.target.value; setColor(event.target.value); clearSuggestion('color'); }} placeholder="Ej. Azul marino" /></label>
             <label className="field"><span>Marca <span className="optional">(opcional)</span></span><input className={suggestedFields.includes('brand') ? 'field-suggested' : ''} maxLength={60} value={brand} onChange={(event) => { values.current.brand = event.target.value; setBrand(event.target.value); clearSuggestion('brand'); }} placeholder="¿De dónde viene?" /></label>
-            <label className="field">Precio (€)<input type="text" inputMode="decimal" required pattern="[0-9]+([.,][0-9]{1,2})?" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="Ej. 25,50" /></label>
+            <label className="field">Precio (€){garment && garment.price === undefined && <span className="optional">(opcional)</span>}<input type="text" inputMode="decimal" required={!garment || garment.price !== undefined} pattern="[0-9]+([.,][0-9]{1,2})?" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="Ej. 25,50" /></label>
             <fieldset className="field field-wide choice-field">
               <legend>Temporada</legend>
               <div className="choice-pills">{seasons.map((item) => <label key={item} className={`choice-pill ${selectedSeasons.includes(item) ? 'choice-selected' : ''}`}><input type="checkbox" checked={selectedSeasons.includes(item)} onChange={() => toggle(item, selectedSeasons, setSelectedSeasons)} />{item}</label>)}</div>

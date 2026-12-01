@@ -25,7 +25,12 @@ test('las reglas permiten el precio válido y rechazan datos o usuarios incorrec
     assert.equal((await getDoc(ref)).data().price, 0);
     await assert.rejects(updateDoc(ref, { price: -1 }), { code: 'permission-denied' });
     const { price: _price, imagePath: _imagePath, ...withoutPrice } = payload;
-    await assert.rejects(setDoc(doc(db, 'users', user.uid, 'garments', 'no-price'), withoutPrice), { code: 'permission-denied' });
+    const noPrice = doc(db, 'users', user.uid, 'garments', 'no-price');
+    await setDoc(noPrice, { ...withoutPrice, color: '', brand: 'Vintage', season: ['todo el año'], style: ['casual'] });
+    assert.equal('price' in (await getDoc(noPrice)).data(), false);
+    await assert.rejects(updateDoc(noPrice, { price: null }), { code: 'permission-denied' });
+    await assert.rejects(updateDoc(noPrice, { price: -1 }), { code: 'permission-denied' });
+    await updateDoc(noPrice, { price: 0, updatedAt: serverTimestamp() });
     await assert.rejects(setDoc(doc(db, 'users', user.uid, 'garments', 'wrong-image'), payload), { code: 'permission-denied' });
     await assert.rejects(getDoc(doc(db, 'users', 'other-user', 'garments', 'garment-1')), { code: 'permission-denied' });
     const settings = doc(db, 'users', user.uid, 'settings', 'virtualTryOn');
