@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Search, SlidersHorizontal, Shirt, Pencil, Trash2, ImageOff, Sparkles } from 'lucide-react';
+import { Search, SlidersHorizontal, Shirt, Pencil, Trash2, ImageOff, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { EmptyState, MobileAddButton, Notice, PageHeading, PrimaryButton } from '../components/AppShell';
+import { EmptyState, MobileAddButton, Notice, PrimaryButton } from '../components/AppShell';
 import { GarmentForm } from '../components/GarmentForm';
 import { useAuth } from '../auth/AuthProvider';
 import { firebaseConfigured } from '../firebase/client';
@@ -25,11 +25,29 @@ function colorSwatch(color: string) {
   return colorSwatches[normalized] ?? '#c6a9a0';
 }
 
+function GarmentCard({ garment, onEdit, onRemove }: {
+  garment: Garment;
+  onEdit: (garment: Garment) => void;
+  onRemove: (garment: Garment) => void;
+}) {
+  return <article className="garment-card">
+    <div className="garment-photo">
+      {garment.imageUrl ? <img src={garment.imageUrl} alt={garment.name} loading="lazy" /> : <div className="garment-photo-placeholder"><ImageOff size={25} /><span>Sin fotografía</span></div>}
+      <span className="garment-category">{categoryLabels[garment.category]}</span>
+      <div className="garment-actions"><button onClick={() => onEdit(garment)} aria-label={`Editar ${garment.name}`}><Pencil size={15} /></button><button onClick={() => onRemove(garment)} aria-label={`Eliminar ${garment.name}`}><Trash2 size={15} /></button></div>
+    </div>
+    <div className="garment-info"><div><h3>{garment.name}</h3><p>{garment.brand || garment.color}</p>{garment.price !== undefined && <p>{garment.price.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}</p>}</div><span className="color-swatch" title={garment.color}><i style={{ backgroundColor: colorSwatch(garment.color) }} />{garment.color}</span></div>
+    <div className="garment-tags">{garment.style.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}{garment.season.slice(0, 1).map((tag) => <span key={tag} className="season-tag"><Sparkles size={11} />{tag}</span>)}</div>
+  </article>;
+}
+
 export function WardrobePage() {
   const { user } = useAuth();
   const [garments, setGarments] = useState<Garment[]>([]);
   const [category, setCategory] = useState<GarmentCategory | 'todas'>('todas');
   const [search, setSearch] = useState('');
+  const [view, setView] = useState<'grid' | 'carousel'>('grid');
+  const [carouselIndex, setCarouselIndex] = useState(0);
   const [editing, setEditing] = useState<Garment>();
   const [formOpen, setFormOpen] = useState(false);
   const [error, setError] = useState('');
@@ -68,6 +86,11 @@ export function WardrobePage() {
     const matchesSearch = !query || [garment.name, garment.color, garment.brand, ...garment.style].join(' ').toLocaleLowerCase('es').includes(query);
     return matchesCategory && matchesSearch;
   }), [category, garments, search]);
+  const currentIndex = Math.min(carouselIndex, Math.max(0, filtered.length - 1));
+
+  useEffect(() => {
+    setCarouselIndex((index) => Math.min(index, Math.max(0, filtered.length - 1)));
+  }, [filtered.length]);
 
   async function save(input: Parameters<typeof saveGarment>[1], photo?: File) {
     if (!user) return;
@@ -95,25 +118,35 @@ export function WardrobePage() {
 
   return (
     <div className="wardrobe-page">
-      <PageHeading title="Mi armario" action={<PrimaryButton onClick={() => startEdit()} disabled={!user}>Añadir prenda</PrimaryButton>} />
+      <div className="page-heading wardrobe-heading">
+        <div className="wardrobe-heading-title">
+          <h1>Mi armario</h1>
+          <div className="wardrobe-view-toggle" role="group" aria-label="Vista del armario">
+            <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')}>Viñetas</button>
+            <button type="button" aria-pressed={view === 'carousel'} onClick={() => setView('carousel')}>Carrusel</button>
+          </div>
+        </div>
+        <PrimaryButton onClick={() => startEdit()} disabled={!user}>Añadir prenda</PrimaryButton>
+      </div>
       {error && <Notice>{error}</Notice>}
       <div className="wardrobe-toolbar">
-        <label className="search-box"><Search size={18} /><input ref={searchInput} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Busca por nombre, color o estilo…" aria-label="Buscar prendas" aria-keyshortcuts="Control+K Meta+K" /><kbd>Ctrl K</kbd></label>
-        <label className="filter-select"><SlidersHorizontal size={16} /><select value={category} onChange={(event) => setCategory(event.target.value as GarmentCategory | 'todas')} aria-label="Filtrar por categoría"><option value="todas">Todas las categorías</option>{garmentCategories.map((item) => <option key={item} value={item}>{categoryLabels[item]}</option>)}</select></label>
+        <label className="search-box"><Search size={18} /><input ref={searchInput} value={search} onChange={(event) => { setSearch(event.target.value); setCarouselIndex(0); }} placeholder="Busca por nombre, color o estilo…" aria-label="Buscar prendas" aria-keyshortcuts="Control+K Meta+K" /><kbd>Ctrl K</kbd></label>
+        <label className="filter-select"><SlidersHorizontal size={16} /><select value={category} onChange={(event) => { setCategory(event.target.value as GarmentCategory | 'todas'); setCarouselIndex(0); }} aria-label="Filtrar por categoría"><option value="todas">Todas las categorías</option>{garmentCategories.map((item) => <option key={item} value={item}>{categoryLabels[item]}</option>)}</select></label>
         <span className="result-count">{filtered.length} {filtered.length === 1 ? 'prenda' : 'prendas'}</span>
       </div>
-      {loading ? <div className="loading-panel">Abriendo tu armario…</div> : filtered.length ? (
+      {loading ? <div className="loading-panel">Abriendo tu armario…</div> : filtered.length ? view === 'grid' ? (
         <div className="garment-grid">
-          {filtered.map((garment) => <article className="garment-card" key={garment.id}>
-            <div className="garment-photo">
-              {garment.imageUrl ? <img src={garment.imageUrl} alt={garment.name} loading="lazy" /> : <div className="garment-photo-placeholder"><ImageOff size={25} /><span>Sin fotografía</span></div>}
-              <span className="garment-category">{categoryLabels[garment.category]}</span>
-              <div className="garment-actions"><button onClick={() => startEdit(garment)} aria-label={`Editar ${garment.name}`}><Pencil size={15} /></button><button onClick={() => void remove(garment)} aria-label={`Eliminar ${garment.name}`}><Trash2 size={15} /></button></div>
-            </div>
-            <div className="garment-info"><div><h3>{garment.name}</h3><p>{garment.brand || garment.color}</p>{garment.price !== undefined && <p>{garment.price.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}</p>}</div><span className="color-swatch" title={garment.color}><i style={{ backgroundColor: colorSwatch(garment.color) }} />{garment.color}</span></div>
-            <div className="garment-tags">{garment.style.slice(0, 3).map((tag) => <span key={tag}>{tag}</span>)}{garment.season.slice(0, 1).map((tag) => <span key={tag} className="season-tag"><Sparkles size={11} />{tag}</span>)}</div>
-          </article>)}
+          {filtered.map((garment) => <GarmentCard key={garment.id} garment={garment} onEdit={startEdit} onRemove={(item) => void remove(item)} />)}
         </div>
+      ) : (
+        <section className="wardrobe-carousel" aria-label="Carrusel de prendas" aria-roledescription="carrusel">
+          <GarmentCard garment={filtered[currentIndex]} onEdit={startEdit} onRemove={(item) => void remove(item)} />
+          <div className="wardrobe-carousel-controls">
+            <button type="button" onClick={() => setCarouselIndex(currentIndex - 1)} disabled={currentIndex === 0} aria-label="Prenda anterior"><ChevronLeft size={20} /></button>
+            <span aria-live="polite">{currentIndex + 1} / {filtered.length} · {filtered[currentIndex].name}</span>
+            <button type="button" onClick={() => setCarouselIndex(currentIndex + 1)} disabled={currentIndex === filtered.length - 1} aria-label="Prenda siguiente"><ChevronRight size={20} /></button>
+          </div>
+        </section>
       ) : (
         <EmptyState
           icon={<Shirt size={25} />}

@@ -5,6 +5,7 @@ import mannequinManUrl from '../../img/maniqui_hombre.jpeg';
 import mannequinWomanUrl from '../../img/maniqui_mujer.jpeg';
 import { useAuth } from '../auth/AuthProvider';
 import { Notice, PageHeading } from '../components/AppShell';
+import { GarmentThumbnail } from '../components/GarmentThumbnail';
 import { VirtualTryOnUsage } from '../components/VirtualTryOnUsage';
 import { listGarments } from '../services/garments';
 import { deleteVirtualImage, deleteVirtualModel, generateCustomVirtualImage, generateVirtualImage, generateWithVirtualModel, listVirtualModels, readHiddenMannequins, readVirtualImage, saveHiddenMannequins, saveVirtualModel, type DefaultMannequin, type VirtualReference } from '../services/virtualTryOn';
@@ -55,7 +56,7 @@ export function PhotoGarmentPicker({ garments, selectedIds, disabled, onChange }
                 onChange([...selectedIds, garment.id]);
                 setCategory('');
               }}>
-                {garment.imageUrl ? <img src={garment.imageUrl} alt="" /> : <span className="picker-placeholder"><Shirt size={17} /></span>}
+                {garment.imageUrl ? <GarmentThumbnail src={garment.imageUrl} /> : <span className="picker-placeholder"><Shirt size={17} /></span>}
                 <span><strong>{garment.name}</strong><small>{garment.color}</small></span><Plus size={16} />
               </button>
             ))}

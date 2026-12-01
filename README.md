@@ -18,6 +18,11 @@ indicar su precio. Para que el guardado funcione, publica el contenido completo
 de `firestore.rules` en **Firestore Database > Reglas** antes de publicar la
 versión actual de la aplicación.
 
+En **Mi armario**, elige **Viñetas** o **Carrusel** junto al título. El
+carrusel muestra una prenda cada vez con la fotografía completa; usa las
+flechas para recorrer las prendas. La búsqueda y el filtro de categoría se
+aplican a ambas vistas.
+
 ### Añadir mediante código o fotografía
 
 En **Añadir prenda**, pulsa **Código de barras o QR** para usar la cámara o
@@ -97,6 +102,9 @@ orientativa. En **Tus prendas**, usa el mismo filtro de categoría para añadir
 prendas; todas aparecen juntas y pueden quitarse con la «X». Antes de cada
 solicitud hay que aceptar expresamente el envío de la imagen elegida y las
 prendas a Google Vertex AI.
+En los selectores de prendas de Vestuario Virtual y de conjuntos, pasa el
+cursor sobre una miniatura para verla ampliada; también puedes utilizar el
+teclado para enfocar la prenda y pulsar Escape para ocultar la ampliación.
 El modelo `gemini-nano-banana-2.1` usa el endpoint global: no se garantiza que
 el procesamiento tenga lugar en España ni en la UE. Cada intento puede generar
 costes y el resultado no garantiza la talla ni el ajuste real.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CalendarHeart, Check, Heart, Pencil, Shirt, Trash2, X } from 'lucide-react';
 import { EmptyState, MobileAddButton, Notice, PageHeading, PrimaryButton } from '../components/AppShell';
+import { GarmentThumbnail } from '../components/GarmentThumbnail';
 import { useAuth } from '../auth/AuthProvider';
 import { firebaseConfigured } from '../firebase/client';
 import { listGarments } from '../services/garments';
@@ -55,7 +56,7 @@ function OutfitForm({ outfit, garments, onClose, onSave }: {
               {garments.length ? <div className="garment-picker">{garments.map((garment) => (
                 <label key={garment.id} className={`garment-picker-item ${garmentIds.includes(garment.id) ? 'garment-picker-selected' : ''}`}>
                   <input type="checkbox" checked={garmentIds.includes(garment.id)} onChange={() => setGarmentIds((items) => items.includes(garment.id) ? items.filter((id) => id !== garment.id) : [...items, garment.id])} />
-                  {garment.imageUrl ? <img src={garment.imageUrl} alt="" /> : <span className="picker-placeholder"><Shirt size={17} /></span>}
+                  {garment.imageUrl ? <GarmentThumbnail src={garment.imageUrl} /> : <span className="picker-placeholder"><Shirt size={17} /></span>}
                   <span><strong>{garment.name}</strong><small>{garment.color}</small></span><span className="picker-check"><Check size={14} /></span>
                 </label>
               ))}</div> : <p className="picker-empty">Añade prendas a tu armario antes de crear un conjunto.</p>}
