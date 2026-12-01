@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import { Search, SlidersHorizontal, Shirt, Pencil, Trash2, ImageOff, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { EmptyState, MobileAddButton, Notice, PrimaryButton } from '../components/AppShell';
@@ -25,14 +25,17 @@ function colorSwatch(color: string) {
   return colorSwatches[normalized] ?? '#c6a9a0';
 }
 
-function GarmentCard({ garment, onEdit, onRemove }: {
+function GarmentCard({ garment, onEdit, onRemove, carousel }: {
   garment: Garment;
   onEdit: (garment: Garment) => void;
   onRemove: (garment: Garment) => void;
+  carousel?: { direction: 'next' | 'previous' | null; controls: ReactNode };
 }) {
+  const photo = garment.imageUrl ? <img src={garment.imageUrl} alt={garment.name} loading="lazy" /> : <div className="garment-photo-placeholder"><ImageOff size={25} /><span>Sin fotografía</span></div>;
   return <article className="garment-card">
     <div className="garment-photo">
-      {garment.imageUrl ? <img src={garment.imageUrl} alt={garment.name} loading="lazy" /> : <div className="garment-photo-placeholder"><ImageOff size={25} /><span>Sin fotografía</span></div>}
+      {carousel ? <div key={garment.id} className={`wardrobe-carousel-slide ${carousel.direction ? `slide-${carousel.direction}` : ''}`}>{photo}</div> : photo}
+      {carousel?.controls}
       <span className="garment-category">{categoryLabels[garment.category]}</span>
       <div className="garment-actions"><button onClick={() => onEdit(garment)} aria-label={`Editar ${garment.name}`}><Pencil size={15} /></button><button onClick={() => onRemove(garment)} aria-label={`Eliminar ${garment.name}`}><Trash2 size={15} /></button></div>
     </div>
@@ -48,11 +51,13 @@ export function WardrobePage() {
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'grid' | 'carousel'>('grid');
   const [carouselIndex, setCarouselIndex] = useState(0);
+  const [carouselDirection, setCarouselDirection] = useState<'next' | 'previous' | null>(null);
   const [editing, setEditing] = useState<Garment>();
   const [formOpen, setFormOpen] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(Boolean(user));
   const searchInput = useRef<HTMLInputElement>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const refresh = useCallback(async () => {
     if (!user) return;
@@ -116,6 +121,29 @@ export function WardrobePage() {
     setFormOpen(true);
   }
 
+  function moveCarousel(direction: 'next' | 'previous') {
+    const nextIndex = currentIndex + (direction === 'next' ? 1 : -1);
+    if (nextIndex < 0 || nextIndex >= filtered.length) return;
+    setCarouselDirection(direction);
+    setCarouselIndex(nextIndex);
+  }
+
+  function startSwipe(event: TouchEvent<HTMLElement>) {
+    const touch = event.touches.length === 1 ? event.touches[0] : null;
+    touchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  }
+
+  function endSwipe(event: TouchEvent<HTMLElement>) {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || event.touches.length !== 0 || event.changedTouches.length !== 1) return;
+    const dx = event.changedTouches[0].clientX - start.x;
+    const dy = event.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      moveCarousel(dx < 0 ? 'next' : 'previous');
+    }
+  }
+
   return (
     <div className="wardrobe-page">
       <div className="page-heading wardrobe-heading">
@@ -130,8 +158,8 @@ export function WardrobePage() {
       </div>
       {error && <Notice>{error}</Notice>}
       <div className="wardrobe-toolbar">
-        <label className="search-box"><Search size={18} /><input ref={searchInput} value={search} onChange={(event) => { setSearch(event.target.value); setCarouselIndex(0); }} placeholder="Busca por nombre, color o estilo…" aria-label="Buscar prendas" aria-keyshortcuts="Control+K Meta+K" /><kbd>Ctrl K</kbd></label>
-        <label className="filter-select"><SlidersHorizontal size={16} /><select value={category} onChange={(event) => { setCategory(event.target.value as GarmentCategory | 'todas'); setCarouselIndex(0); }} aria-label="Filtrar por categoría"><option value="todas">Todas las categorías</option>{garmentCategories.map((item) => <option key={item} value={item}>{categoryLabels[item]}</option>)}</select></label>
+        <label className="search-box"><Search size={18} /><input ref={searchInput} value={search} onChange={(event) => { setSearch(event.target.value); setCarouselIndex(0); setCarouselDirection(null); }} placeholder="Busca por nombre, color o estilo…" aria-label="Buscar prendas" aria-keyshortcuts="Control+K Meta+K" /><kbd>Ctrl K</kbd></label>
+        <label className="filter-select"><SlidersHorizontal size={16} /><select value={category} onChange={(event) => { setCategory(event.target.value as GarmentCategory | 'todas'); setCarouselIndex(0); setCarouselDirection(null); }} aria-label="Filtrar por categoría"><option value="todas">Todas las categorías</option>{garmentCategories.map((item) => <option key={item} value={item}>{categoryLabels[item]}</option>)}</select></label>
         <span className="result-count">{filtered.length} {filtered.length === 1 ? 'prenda' : 'prendas'}</span>
       </div>
       {loading ? <div className="loading-panel">Abriendo tu armario…</div> : filtered.length ? view === 'grid' ? (
@@ -139,12 +167,14 @@ export function WardrobePage() {
           {filtered.map((garment) => <GarmentCard key={garment.id} garment={garment} onEdit={startEdit} onRemove={(item) => void remove(item)} />)}
         </div>
       ) : (
-        <section className="wardrobe-carousel" aria-label="Carrusel de prendas" aria-roledescription="carrusel">
-          <GarmentCard garment={filtered[currentIndex]} onEdit={startEdit} onRemove={(item) => void remove(item)} />
+        <section className="wardrobe-carousel" aria-label="Carrusel de prendas" aria-roledescription="carrusel" onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { touchStart.current = null; }}>
+          <GarmentCard garment={filtered[currentIndex]} onEdit={startEdit} onRemove={(item) => void remove(item)} carousel={{ direction: carouselDirection, controls: <>
+            <button type="button" className="wardrobe-carousel-arrow carousel-arrow-previous" onClick={() => moveCarousel('previous')} disabled={currentIndex === 0} aria-label="Prenda anterior"><ChevronLeft size={22} /></button>
+            <button type="button" className="wardrobe-carousel-arrow carousel-arrow-next" onClick={() => moveCarousel('next')} disabled={currentIndex === filtered.length - 1} aria-label="Prenda siguiente"><ChevronRight size={22} /></button>
+          </> }} />
           <div className="wardrobe-carousel-controls">
-            <button type="button" onClick={() => setCarouselIndex(currentIndex - 1)} disabled={currentIndex === 0} aria-label="Prenda anterior"><ChevronLeft size={20} /></button>
             <span aria-live="polite">{currentIndex + 1} / {filtered.length} · {filtered[currentIndex].name}</span>
-            <button type="button" onClick={() => setCarouselIndex(currentIndex + 1)} disabled={currentIndex === filtered.length - 1} aria-label="Prenda siguiente"><ChevronRight size={20} /></button>
+            {filtered.length > 1 && <span className="wardrobe-carousel-swipe-hint">Desliza para cambiar de prenda</span>}
           </div>
         </section>
       ) : (

@@ -139,7 +139,7 @@ h1, h2, h3, p { margin-top: 0; }
 .wardrobe-view-toggle { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--white); }
 .wardrobe-view-toggle button { padding: 6px 10px; border: 0; border-radius: 5px; background: transparent; color: #606774; font-size: 13px; font-weight: 600; }
 .wardrobe-view-toggle button[aria-pressed="true"] { background: var(--navy); color: white; }
-.wardrobe-view-toggle button:focus-visible, .wardrobe-carousel-controls button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.wardrobe-view-toggle button:focus-visible, .wardrobe-carousel-arrow:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .wardrobe-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fffefa; }
 .search-box { display: flex; flex: 1; align-items: center; gap: 9px; min-width: 160px; color: #9399a1; }
 .search-box input { width: 100%; padding: 5px 0; border: 0; outline: 0; background: transparent; color: #313844; font-size: 14px; }
@@ -169,15 +169,30 @@ h1, h2, h3, p { margin-top: 0; }
 .garment-tags { display: flex; flex-wrap: wrap; gap: 5px; padding: 3px 11px 12px; }
 .garment-tags > span { display: inline-flex; align-items: center; gap: 3px; padding: 4px 6px; border-radius: 4px; background: #f2f0ec; color: #747984; font-size: 12px; }
 .garment-tags .season-tag { background: #f7f2e7; color: #9a8248; }
-.wardrobe-carousel { width: min(100%, 600px); margin: 0 auto; }
+.wardrobe-carousel { width: min(100%, 600px); margin: 0 auto; touch-action: pan-y pinch-zoom; }
 .wardrobe-carousel .garment-card:hover { transform: none; }
 .wardrobe-carousel .garment-photo { grid-template-rows: minmax(0, 1fr); height: min(60vh, 500px); max-height: none; aspect-ratio: auto; }
+.wardrobe-carousel-slide { display: grid; width: 100%; height: 100%; min-width: 0; min-height: 0; place-items: center; }
 .wardrobe-carousel .garment-photo img { min-width: 0; min-height: 0; object-fit: contain; }
 .wardrobe-carousel .garment-card:hover .garment-photo img { transform: none; }
 .wardrobe-carousel .garment-actions { opacity: 1; }
-.wardrobe-carousel-controls { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 12px; }
-.wardrobe-carousel-controls button { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--navy); }
-.wardrobe-carousel-controls span { color: #606774; font-size: 14px; text-align: center; }
+.wardrobe-carousel-arrow { position: absolute; z-index: 1; top: 50%; display: grid; width: 44px; height: 44px; place-items: center; transform: translateY(-50%); border: 1px solid #ffffffb3; border-radius: 50%; background: #fffefae8; color: var(--navy); box-shadow: 0 3px 12px #17253d30; }
+.wardrobe-carousel-arrow:hover:not(:disabled) { background: white; color: var(--magenta-dark); }
+.carousel-arrow-previous { left: 12px; }
+.carousel-arrow-next { right: 12px; }
+.wardrobe-carousel-controls { display: grid; justify-items: center; gap: 4px; margin-top: 12px; color: #606774; font-size: 14px; text-align: center; }
+.wardrobe-carousel-swipe-hint { display: none; color: #858a93; font-size: 12px; }
+.slide-next { animation: carousel-slide-next .3s ease-out; }
+.slide-previous { animation: carousel-slide-previous .3s ease-out; }
+@keyframes carousel-slide-next { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes carousel-slide-previous { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: translateX(0); } }
+@media (hover: none) and (pointer: coarse) {
+  .wardrobe-carousel-arrow:not(:focus-visible) { opacity: 0; pointer-events: none; }
+  .wardrobe-carousel-swipe-hint { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wardrobe-carousel-slide { animation: none; }
+}
 .empty-state { display: flex; min-height: 200px; flex-direction: column; align-items: center; justify-content: center; padding: 22px 20px; border: 1px dashed #ded9cf; border-radius: 10px; background: #fffefa84; text-align: center; }
 .empty-icon { display: grid; width: 54px; height: 54px; margin-bottom: 14px; place-items: center; border-radius: 50%; background: #f3efe3; color: #a48d53; }
 .empty-state h3 { margin: 0 0 7px; color: var(--navy); font-family: var(--heading); font-size: 16px; }

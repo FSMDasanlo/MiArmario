@@ -20,8 +20,8 @@ versión actual de la aplicación.
 
 En **Mi armario**, elige **Viñetas** o **Carrusel** junto al título. El
 carrusel muestra una prenda cada vez con la fotografía completa; usa las
-flechas para recorrer las prendas. La búsqueda y el filtro de categoría se
-aplican a ambas vistas.
+flechas sobre la imagen o desliza el dedo hacia los lados para recorrer las
+prendas. La búsqueda y el filtro de categoría se aplican a ambas vistas.
 
 ### Añadir mediante código o fotografía
 
