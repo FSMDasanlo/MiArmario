@@ -83,6 +83,10 @@ abajo. Ninguno de estos pasos se ejecuta automáticamente al modificar el códig
 en `us-central1`. Permite las llamadas desde `https://fsmdasanlo.github.io` y
 `http://localhost:5173`; Firebase gestiona el preflight y la autenticación
 sigue siendo obligatoria.
+En sus recomendaciones, pasa el cursor por una miniatura para ampliarla.
+**Probar en maniquí** abre el Vestuario Virtual con las prendas que tienen foto
+ya seleccionadas; allí eliges el modelo, aceptas el envío a Vertex AI y generas
+la simulación.
 
 Para desplegar únicamente esta función, compila primero desde `functions`
 con `npm run build` y después, desde la raíz del proyecto, ejecuta:

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { Download, Maximize2, Plus, Shirt, Sparkles, Trash2, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import mannequinManUrl from '../../img/maniqui_hombre.jpeg';
 import mannequinWomanUrl from '../../img/maniqui_mujer.jpeg';
 import { useAuth } from '../auth/AuthProvider';
@@ -115,6 +115,7 @@ function message(error: unknown, fallback: string): string {
 
 export function VirtualTryOnPage() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const [garments, setGarments] = useState<Garment[]>([]);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [face, setFace] = useState<Blob | null>(null);
@@ -170,7 +171,10 @@ export function VirtualTryOnPage() {
     ])
       .then(([items, personalPhoto, facePhoto, mannequinPhoto, previousResult, savedModels, hidden]) => {
         if (!active) return;
-        setGarments(items.filter((item) => item.imagePath && item.imageUrl));
+        const availableGarments = items.filter((item) => item.imagePath && item.imageUrl);
+        const requestedGarmentIds = new Set((searchParams.get('prendas') ?? '').split(',').filter(Boolean));
+        setGarments(availableGarments);
+        setGarmentIds(availableGarments.filter((item) => requestedGarmentIds.has(item.id)).slice(0, 6).map((item) => item.id));
         setPhoto(personalPhoto);
         setFace(facePhoto);
         setMannequin(mannequinPhoto);
@@ -181,7 +185,7 @@ export function VirtualTryOnPage() {
       .catch(() => { if (active) setError('No se pudo cargar el vestuario virtual. Comprueba tu conexión e inténtalo de nuevo.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user]);
+  }, [user, searchParams]);
 
   async function run(label: string, action: () => Promise<void>) {
     if (busyRef.current) return;

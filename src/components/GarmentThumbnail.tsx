@@ -8,7 +8,7 @@ export function GarmentThumbnail({ src }: { src: string }) {
   useEffect(() => {
     const thumbnail = thumbnailRef.current;
     const item = thumbnail?.closest('.garment-picker-item');
-    if (!thumbnail || !item) return;
+    if (!thumbnail) return;
 
     function show() {
       if (!thumbnail) return;
@@ -30,13 +30,13 @@ export function GarmentThumbnail({ src }: { src: string }) {
 
     thumbnail.addEventListener('mouseenter', onMouseEnter);
     thumbnail.addEventListener('mouseleave', hide);
-    item.addEventListener('focusin', onFocus);
-    item.addEventListener('focusout', hide);
+    item?.addEventListener('focusin', onFocus);
+    item?.addEventListener('focusout', hide);
     return () => {
       thumbnail.removeEventListener('mouseenter', onMouseEnter);
       thumbnail.removeEventListener('mouseleave', hide);
-      item.removeEventListener('focusin', onFocus);
-      item.removeEventListener('focusout', hide);
+      item?.removeEventListener('focusin', onFocus);
+      item?.removeEventListener('focusout', hide);
     };
   }, []);
 

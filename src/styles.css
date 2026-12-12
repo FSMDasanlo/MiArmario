@@ -293,10 +293,13 @@ h1, h2, h3, p { margin-top: 0; }
 .recommendation-pieces { display: grid; gap: 6px; margin-top: 10px; }
 .recommendation-piece { display: flex; align-items: center; gap: 8px; padding: 5px 7px; border-radius: 5px; background: #f8f6f1; color: #749375; }
 .recommendation-piece > img, .recommendation-placeholder { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border-radius: 4px; background: #eae7df; color: #a49d90; object-fit: cover; }
+.recommendation-piece .garment-thumbnail { width: 32px; height: 32px; border-radius: 4px; }
 .recommendation-piece > span:nth-child(2) { display: grid; flex: 1; gap: 2px; }
 .recommendation-piece strong { color: #4b5360; font-size: 12px; }
 .recommendation-piece small { color: #96999e; font-size: 12px; }
 .recommendation-reason { margin: 9px 0 0; color: #888b91; font-size: 12px; line-height: 1.55; }
+.recommendation-actions { margin-top: 10px; }
+.recommendation-try-on { min-height: 36px; padding: 0 11px; font-size: 13px; }
 .prompt-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 12px 0 0; }
 .prompt-suggestions > span { color: #626873; font-size: 13px; font-weight: 700; }
 .prompt-suggestions button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid #ece8e1; border-radius: 20px; background: #fffefa; color: #626873; font-size: 13px; text-align: left; }
