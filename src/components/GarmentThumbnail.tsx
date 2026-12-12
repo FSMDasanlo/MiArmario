@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export function GarmentThumbnail({ src }: { src: string }) {
+export function GarmentThumbnail({ src, label }: { src: string; label?: string }) {
   const thumbnailRef = useRef<HTMLSpanElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
 
@@ -9,6 +9,8 @@ export function GarmentThumbnail({ src }: { src: string }) {
     const thumbnail = thumbnailRef.current;
     const item = thumbnail?.closest('.garment-picker-item');
     if (!thumbnail) return;
+    const hoverTarget = thumbnail.closest('.recommendation-piece') ?? thumbnail;
+    const focusTarget = item ?? thumbnail;
 
     function show() {
       if (!thumbnail) return;
@@ -21,22 +23,22 @@ export function GarmentThumbnail({ src }: { src: string }) {
     }
 
     function hide() { setPosition(null); }
-    function onMouseEnter() {
-      if (window.matchMedia('(hover: hover)').matches) show();
+    function onPointerEnter(event: Event) {
+      if (event instanceof PointerEvent && event.pointerType !== 'touch') show();
     }
     function onFocus(event: Event) {
       if (event.target instanceof HTMLElement && event.target.matches(':focus-visible')) show();
     }
 
-    thumbnail.addEventListener('mouseenter', onMouseEnter);
-    thumbnail.addEventListener('mouseleave', hide);
-    item?.addEventListener('focusin', onFocus);
-    item?.addEventListener('focusout', hide);
+    hoverTarget.addEventListener('pointerenter', onPointerEnter);
+    hoverTarget.addEventListener('pointerleave', hide);
+    focusTarget.addEventListener('focusin', onFocus);
+    focusTarget.addEventListener('focusout', hide);
     return () => {
-      thumbnail.removeEventListener('mouseenter', onMouseEnter);
-      thumbnail.removeEventListener('mouseleave', hide);
-      item?.removeEventListener('focusin', onFocus);
-      item?.removeEventListener('focusout', hide);
+      hoverTarget.removeEventListener('pointerenter', onPointerEnter);
+      hoverTarget.removeEventListener('pointerleave', hide);
+      focusTarget.removeEventListener('focusin', onFocus);
+      focusTarget.removeEventListener('focusout', hide);
     };
   }, []);
 
@@ -57,7 +59,7 @@ export function GarmentThumbnail({ src }: { src: string }) {
   }, [position]);
 
   return <>
-    <span ref={thumbnailRef} className="garment-thumbnail"><img src={src} alt="" /></span>
+    <span ref={thumbnailRef} className="garment-thumbnail" tabIndex={label ? 0 : undefined} role={label ? 'img' : undefined} aria-label={label}><img src={src} alt="" /></span>
     {position && createPortal(
       <div className="garment-thumbnail-preview" style={position} aria-hidden="true"><img src={src} alt="" /></div>,
       document.body,

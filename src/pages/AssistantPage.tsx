@@ -76,7 +76,7 @@ export function AssistantPage() {
               const tryOnSearch = new URLSearchParams({ prendas: visualizablePieces.map((piece) => piece.id).join(',') }).toString();
               return <article className="recommendation-card" key={`${recommendation.name}-${index}`}>
                 <div className="recommendation-top"><span>IDEA {String(index + 1).padStart(2, '0')}</span><strong>{recommendation.name}</strong><Sparkles size={16} /></div>
-                <div className="recommendation-pieces">{pieces.map((piece) => <span className="recommendation-piece" key={piece.id}>{piece.imageUrl ? <GarmentThumbnail src={piece.imageUrl} /> : <span className="recommendation-placeholder"><Shirt size={15} /></span>}<span><strong>{piece.name}</strong><small>{piece.color}</small></span><Check size={15} /></span>)}</div>
+                <div className="recommendation-pieces">{pieces.map((piece) => <span className="recommendation-piece" key={piece.id}>{piece.imageUrl ? <GarmentThumbnail src={piece.imageUrl} label={`Fotografía de ${piece.name}`} /> : <span className="recommendation-placeholder"><Shirt size={15} /></span>}<span><strong>{piece.name}</strong><small>{piece.color}</small></span><Check size={15} /></span>)}</div>
                 <p className="recommendation-reason">{recommendation.reasoning}</p>
                 {visualizablePieces.length > 0 && <div className="recommendation-actions"><Link className="button-secondary recommendation-try-on" to={{ pathname: '/vestuario-virtual', search: `?${tryOnSearch}` }}><Shirt size={16} /> Probar en maniquí</Link></div>}
               </article>;
